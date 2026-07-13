@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "vans-mcp": {
+      "type": "http",
+      "url": "https://mcp.vanscoding.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${env:VCR_API_KEY}"
+      }
+    }
+  }
+}
