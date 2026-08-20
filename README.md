@@ -56,6 +56,12 @@ tools = get_vans_mcp_tools(include=["notion_search_pages", "notion_read_page"])
 
 `gmail_send_email`、`gmail_trash_message` 需 `confirm=true`。
 
+## Discord 課堂群組
+
+先讓 Agent 呼叫 `discord_get_connect_url`，在瀏覽器貼上自己的 Bot Token（勿貼進聊天），再 invite 進課堂伺服器，然後使用 `discord_list_channels` / `discord_read_messages` / `discord_send_message`。
+
+`discord_send_message` 需 `confirm=true`。
+
 ## 本機對老師 server
 
 把 `peas-mcp.json` 的 `url` 改成 `http://127.0.0.1:8080/mcp/`，並設定對應的 `VCR_API_KEY`。
@@ -64,6 +70,22 @@ tools = get_vans_mcp_tools(include=["notion_search_pages", "notion_read_page"])
 
 ```powershell
 cd peas-agent-mcp
+uv sync --group dev
+uv run pytest
+```
+
+## 課堂 VS Code MCP（`add-vans-mcp`）
+
+獨立零依賴套件，路徑 `vans-mcp/`。學生在課堂擴充的本課安裝點一下即可，不必自己打指令：
+
+```powershell
+uvx --from git+https://github.com/mz038197/peas-agent-mcp.git@master#subdirectory=vans-mcp add-vans-mcp
+```
+
+會 upsert 工作區 `.vscode/mcp.json` 的 `vans-mcp`，Authorization 為 `${input:vcr_api_key}`。檔內不含 API key；VS Code 第一次啟動該 MCP 時會詢問。
+
+```powershell
+cd vans-mcp
 uv sync --group dev
 uv run pytest
 ```
