@@ -5,7 +5,7 @@ PEAS Agent 的 Vans MCP Portal 客戶端。依專案根的 `peas-mcp.json` 把�
 ## 安裝
 
 ```powershell
-uv add git+https://github.com/mz038197/peas-agent-mcp.git --tag v0.2.0
+uv add git+https://github.com/mz038197/peas-agent-mcp.git --tag v0.3.0
 ```
 
 ## 學生專案快速開始
@@ -79,7 +79,7 @@ uv run pytest
 獨立零依賴套件，路徑 `vans-mcp/`。學生在課堂擴充的本課安裝點一下即可，不必自己打指令：
 
 ```powershell
-uvx --from git+https://github.com/mz038197/peas-agent-mcp.git@v0.2.0#subdirectory=vans-mcp add-vans-mcp
+uvx --from git+https://github.com/mz038197/peas-agent-mcp.git@v0.3.0#subdirectory=vans-mcp add-vans-mcp
 ```
 
 會 upsert 工作區 `.vscode/mcp.json` 的 `vans-mcp`，Authorization 為 `${input:vcr_api_key}`。檔內不含 API key；VS Code 第一次啟動該 MCP 時會詢問。
