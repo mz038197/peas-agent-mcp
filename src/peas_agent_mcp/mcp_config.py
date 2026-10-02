@@ -69,7 +69,12 @@ def _load_json(path: Path) -> dict[str, Any]:
 
 
 def ensure_mcp_config(*, project_root: Path | None = None) -> dict[str, Any]:
-    """Load peas-mcp.json once (unless PEAS_AGENT_NO_AUTO_CONFIG)."""
+    """Resolve Portal 設定 once per process.
+
+    Order: configure_mcp(), PEAS_AGENT_NO_AUTO_CONFIG, peas-mcp.json at the
+    project root, then the in-memory 預設 Portal 設定 when that file is absent.
+    A present file is used whole. Nothing is written to disk.
+    """
     global _LOADED_DOC, _AUTO_CONFIG_DONE
     if _AUTO_CONFIG_DONE and _LOADED_DOC is not None:
         return _LOADED_DOC
@@ -81,12 +86,10 @@ def ensure_mcp_config(*, project_root: Path | None = None) -> dict[str, Any]:
 
     root = project_root or resolve_project_root()
     path = root / MCP_CONFIG_FILENAME
-    if not path.is_file():
-        raise ValueError(
-            f"找不到 {MCP_CONFIG_FILENAME}（專案根：{root}）。"
-            "請先執行：uv run peas-mcp-init"
-        )
-    _LOADED_DOC = _load_json(path)
+    if path.is_file():
+        _LOADED_DOC = _load_json(path)
+    else:
+        _LOADED_DOC = default_mcp_config()
     _AUTO_CONFIG_DONE = True
     return _LOADED_DOC
 

@@ -1,6 +1,6 @@
 # peas-agent-mcp
 
-PEAS Agent 的 Vans MCP Portal 客戶端：讀取專案根的 `peas-mcp.json`，把遠端 Portal 工具包成 LangChain tools。
+PEAS Agent 的 Vans MCP Portal 客戶端。依專案根的 `peas-mcp.json` 把遠端 Portal 工具包成 LangChain tools。沒有那個檔時，用記憶體裡的預設 Portal 設定。
 
 ## 安裝
 
@@ -10,13 +10,13 @@ uv add git+https://github.com/mz038197/peas-agent-mcp.git --tag v0.2.0
 
 ## 學生專案快速開始
 
+沒有 `peas-mcp.json` 時，`get_vans_mcp_tools()` 用記憶體裡的預設 Portal 設定，連 `https://mcp.vanscoding.com/mcp/`。不寫檔，也不印警告。設好 key 就能用：
+
 ```powershell
-uv run peas-mcp-init
-# 編輯 peas-mcp.json：確認 url / type / headers
 $env:VCR_API_KEY = "vcr_sk_...."   # 與 Portal / Router 同一把 key
 ```
 
-`peas-mcp-init` 產生的設定（對齊 Cursor／VS Code MCP 風格）：
+要改 URL（例如本機老師 server）才需要檔案。`uv run peas-mcp-init` 會在專案根產生這份，檔案已存在則跳過：
 
 ```json
 {

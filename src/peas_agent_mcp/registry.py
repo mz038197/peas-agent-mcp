@@ -41,7 +41,9 @@ def get_vans_mcp_tools(
     include: Sequence[str] | None = None,
     server: str | None = None,
 ) -> list[Any]:
-    """Load LangChain tools from peas-mcp.json servers (default: all tools).
+    """Load LangChain tools from the Portal 設定 (default: all tools).
+
+    When `peas-mcp.json` is absent, the in-memory 預設 Portal 設定 is used.
 
     Args:
         include: If set, only return tools whose .name is in this list.
