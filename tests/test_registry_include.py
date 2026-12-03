@@ -78,6 +78,11 @@ def test_include_missing_tool(monkeypatch: pytest.MonkeyPatch) -> None:
         "gmail_summarize_thread",
         "gmail_create_draft",
         "gmail_trash_message",
+        "gmail_list_labels",
+        "gmail_modify_labels",
+        "gmail_delete_label",
+        "gmail_mark_read",
+        "gmail_mark_unread",
     ],
 )
 def test_include_refuses_removed_gmail_tool(
