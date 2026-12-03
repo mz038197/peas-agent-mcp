@@ -52,9 +52,9 @@ tools = get_vans_mcp_tools(include=["notion_search_pages", "notion_read_page"])
 
 ## Google Calendar / Gmail
 
-先讓 Agent 呼叫 `google_get_connect_url`，在瀏覽器打開回傳的 `connect_url` 完成授權，再使用 `calendar_*` / `gmail_*`。
+先讓 Agent 呼叫 `google_get_connect_url`，在瀏覽器打開回傳的 `connect_url` 完成授權，再使用 `calendar_*` 和 `gmail_send_email`。
 
-`gmail_send_email`、`gmail_trash_message` 需 `confirm=true`。
+Gmail 只有 `gmail_send_email` 一個工具，它只能寄信。`gmail_send_email` 需 `confirm=true`。
 
 ## Discord 課堂群組
 

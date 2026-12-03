@@ -69,3 +69,34 @@ def test_include_missing_tool(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValueError, match="未回傳"):
         registry.get_vans_mcp_tools(include=["notion_read_page"])
+
+
+@pytest.mark.parametrize(
+    "removed",
+    [
+        "gmail_search_messages",
+        "gmail_summarize_thread",
+        "gmail_create_draft",
+        "gmail_trash_message",
+    ],
+)
+def test_include_refuses_removed_gmail_tool(
+    monkeypatch: pytest.MonkeyPatch, removed: str
+) -> None:
+    async def fake_fetch(connections: dict[str, Any]) -> list[Any]:
+        raise AssertionError("must refuse before contacting the server")
+
+    monkeypatch.setattr(registry, "fetch_tools_async", fake_fetch)
+
+    with pytest.raises(ValueError, match=removed):
+        registry.get_vans_mcp_tools(include=[removed])
+
+
+def test_include_accepts_gmail_send_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_fetch(connections: dict[str, Any]) -> list[Any]:
+        return [SimpleNamespace(name="gmail_send_email")]
+
+    monkeypatch.setattr(registry, "fetch_tools_async", fake_fetch)
+
+    tools = registry.get_vans_mcp_tools(include=["gmail_send_email"])
+    assert [t.name for t in tools] == ["gmail_send_email"]
