@@ -17,11 +17,22 @@ KNOWN_MCP_TOOL_NAMES: tuple[str, ...] = (
     "calendar_list_events",
     "calendar_find_free_time",
     "calendar_create_event",
-    "gmail_search_messages",
-    "gmail_summarize_thread",
-    "gmail_create_draft",
     "gmail_send_email",
-    "gmail_trash_message",
+)
+
+# Gmail tools that mcp.vanscoding.com removed. include= refuses them locally.
+REMOVED_GMAIL_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "gmail_search_messages",
+        "gmail_summarize_thread",
+        "gmail_create_draft",
+        "gmail_trash_message",
+        "gmail_list_labels",
+        "gmail_modify_labels",
+        "gmail_delete_label",
+        "gmail_mark_read",
+        "gmail_mark_unread",
+    }
 )
 
 
@@ -49,6 +60,15 @@ def get_vans_mcp_tools(
         include: If set, only return tools whose .name is in this list.
         server: If set, only connect to this key under servers.
     """
+    if include is not None:
+        removed = [name for name in include if name in REMOVED_GMAIL_TOOL_NAMES]
+        if removed:
+            raise ValueError(
+                "mcp.vanscoding.com 已移除這些工具："
+                + ", ".join(removed)
+                + "。Gmail 只剩 gmail_send_email。"
+            )
+
     doc = ensure_mcp_config()
     servers = get_servers(doc)
     if server is not None:
