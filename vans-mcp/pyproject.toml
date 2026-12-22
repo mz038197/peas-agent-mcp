@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "add-vans-mcp"
 version = "0.4.0"
-description = "Upsert VS Code workspace vans-mcp into .vscode/mcp.json"
+description = "Upsert vans-mcp into the .mcp.json in the project root"
 requires-python = ">=3.12"
 dependencies = []
 
