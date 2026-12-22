@@ -13,7 +13,7 @@ SERVER_NAME = "vans-mcp"
 # No slash at the end: VS Code compares this text with the OAuth resource of the server.
 SERVER_URL = "https://mcp.vanscoding.com/mcp-oauth"
 
-# Versions up to 0.4.0 wrote the server and a question for the key here.
+# The first form of this command wrote the server and a question for the key here.
 OLD_CONFIG_RELATIVE = Path(".vscode") / "mcp.json"
 OLD_INPUT_ID = "vcr_api_key"
 
