@@ -76,13 +76,27 @@ uv run pytest
 
 ## 課堂 VS Code MCP（`add-vans-mcp`）
 
-獨立零依賴套件，路徑 `vans-mcp/`。學生在課堂擴充的本課安裝點一下即可，不必自己打指令：
+獨立零依賴套件，路徑 `vans-mcp/`。在專案根執行。全部工具：
 
 ```powershell
-uvx --from git+https://github.com/mz038197/peas-agent-mcp.git@v0.4.0#subdirectory=vans-mcp add-vans-mcp
+uvx --from "git+https://github.com/mz038197/peas-agent-mcp.git#subdirectory=vans-mcp" add-vans-mcp
 ```
 
-會 upsert 工作區 `.vscode/mcp.json` 的 `vans-mcp`，Authorization 為 `${input:vcr_api_key}`。檔內不含 API key；VS Code 第一次啟動該 MCP 時會詢問。
+只要指定的工具，用 `--tools` 寫一個或多個名字：
+
+```powershell
+uvx --from "git+https://github.com/mz038197/peas-agent-mcp.git#subdirectory=vans-mcp" add-vans-mcp --tools generate_image
+```
+
+- 它會 upsert 專案根 `.mcp.json` 的 `vans-mcp`，檔案裡的其他設定會保留。每次執行都用這次的工具清單取代上次的。
+- 檔內不含 API key。VS Code 連線時會打開瀏覽器，輸入邀請碼登入。
+- 舊版寫在 `.vscode/mcp.json` 的 `vans-mcp` 會移除。那個檔案有註解或多餘的逗號時，指令會停下，不改任何檔案。
+- 工具名字寫錯時，它會列出可以用的名字，不改任何檔案。學生自己的 `my_` 工具不能用 `--tools` 指定。
+- VS Code 要先信任專案資料夾，才會讀 `.mcp.json`。
+- `--tools` 只對 VS Code 預設的 Copilot harness 有效。已棄用的 Local harness 會出現全部工具。
+- `--tools` 是為了方便和省額度，不是權限控制。
+
+開發：
 
 ```powershell
 cd vans-mcp
