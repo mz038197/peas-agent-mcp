@@ -5,6 +5,8 @@ description = "PEAS Agent MCP Portal client — load Vans MCP tools as LangChain
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anyio>=4.5",
+    "httpx>=0.27",
     "langchain-core>=0.3.0",
     "langchain-mcp-adapters>=0.1.0",
 ]
