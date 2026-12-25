@@ -14,3 +14,7 @@ _Avoid_: 預設連線
 
 **專案根**:
 學生專案目錄。`peas-mcp.json` 只在這個目錄認得，父目錄的同名檔不算這份 Portal 設定。
+
+**直接交付的連線**:
+呼叫的程式直接交給這個套件的 MCP server 位址和 header。它只用在那一次呼叫和那次拿到的工具，不讀 Portal 設定，也不寫入磁碟。
+_Avoid_: Portal 設定, 預設 Portal 設定
