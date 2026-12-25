@@ -50,6 +50,23 @@ llm.bind_tools(tools)
 tools = get_vans_mcp_tools(include=["notion_search_pages", "notion_read_page"])
 ```
 
+## 直接交付的連線
+
+程式自己有 MCP server 的位址和 header 時，直接交給 `load_tools_from_connections()`。它不讀 `peas-mcp.json`，不展開 `${env:...}`，也不寫檔案。
+
+```python
+from peas_agent_mcp import load_tools_from_connections
+
+loaded = await load_tools_from_connections(
+    {"my-tools": {"url": "http://127.0.0.1:8765/mcp", "headers": {"X-VCStage-Code": code}}},
+    timeout=10,
+)
+loaded.tools   # 接得上的 server 的 LangChain tools，用 await tool.ainvoke(...) 呼叫
+loaded.failed  # 接不上的 server：{"名稱": "原因"}，原因裡沒有 header 的值
+```
+
+`url` 和 `headers` 照原樣送出，不要求 `Authorization`。`timeout` 是每個 server 交出工具的秒數，預設 30。
+
 ## Google Calendar / Gmail
 
 先讓 Agent 呼叫 `google_get_connect_url`，在瀏覽器打開回傳的 `connect_url` 完成授權，再使用 `calendar_*` 和 `gmail_send_email`。
