@@ -1,15 +1,18 @@
 """直接交付的連線: tools from MCP servers that the caller hands over.
 
 This path does not read the Portal 設定, does not expand placeholders and does
-not write files. A failure text never contains a header value.
+not write files. A failure text and the log never contain a header value.
 """
 
 from __future__ import annotations
 
 import asyncio
+import functools
 import ipaddress
+import logging
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -24,6 +27,50 @@ DEFAULT_CONNECT_SECONDS = 30.0
 
 _HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 _HEADER_VALUE = re.compile(r"(?:[\x21-\x7e]+(?:[ \t]+[\x21-\x7e]+)*)?")
+
+
+# The loggers of the MCP client and its HTTP client. mcp.shared.session uses the root logger.
+_CLIENT_LOGGERS = (
+    None,
+    "client",
+    "mcp.client.streamable_http",
+    "mcp.shared.tool_name_validation",
+    "langchain_mcp_adapters.sessions",
+    "httpx",
+    "httpcore.connection",
+    "httpcore.http11",
+    "httpcore.http2",
+    "httpcore.proxy",
+    "httpcore.socks",
+)
+
+_quiet: ContextVar[bool] = ContextVar("peas_agent_mcp_quiet", default=False)
+
+
+def _not_quiet(record: logging.LogRecord) -> bool:
+    return not _quiet.get()
+
+
+for _logger_name in _CLIENT_LOGGERS:
+    logging.getLogger(_logger_name).addFilter(_not_quiet)
+
+
+def _without_client_log[**P, T](work: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable[T]]:
+    """Run `work` without the log of the clients, only for this call and its tasks.
+
+    A server can repeat a header in its answer, and the clients log parts of an
+    answer. They can cut the text, so a search for the value is not enough.
+    """
+
+    @functools.wraps(work)
+    async def quiet(*args: P.args, **kwargs: P.kwargs) -> T:
+        token = _quiet.set(True)
+        try:
+            return await work(*args, **kwargs)
+        finally:
+            _quiet.reset(token)
+
+    return quiet
 
 
 class _UnusableConnection(ValueError):
@@ -59,6 +106,9 @@ async def load_tools_from_connections(
         timeout: Seconds that each server has to give its tools. The servers load
             at the same time. It does not limit the later calls of a tool.
     """
+    # The first import is slow. Do it before the time of the servers starts.
+    import langchain_mcp_adapters.client  # noqa: F401
+
     results = await asyncio.gather(
         *(_load_one(name, server, timeout) for name, server in servers.items())
     )
@@ -71,6 +121,7 @@ async def load_tools_from_connections(
     return loaded
 
 
+@_without_client_log
 async def _load_one(name: str, server: Any, timeout: float) -> list[BaseTool] | str:
     """The tools of one server, or the reason why there are none."""
     try:
@@ -78,9 +129,12 @@ async def _load_one(name: str, server: Any, timeout: float) -> list[BaseTool] | 
         # anyio, not asyncio.timeout: the MCP client sends one more request when it
         # closes, and only an anyio scope cancels that request too.
         with anyio.fail_after(timeout):
-            return await fetch_tools_async({name: connection})
+            tools = await fetch_tools_async({name: connection})
     except Exception as error:  # noqa: BLE001 - one server must not stop the others
         return _reason(error, timeout)
+    for tool in tools:
+        tool.coroutine = _without_client_log(tool.coroutine)
+    return tools
 
 
 def _connection(server: Any) -> dict[str, Any]:
@@ -140,7 +194,7 @@ def _reason(error: Exception, timeout: float) -> str:
         if isinstance(cause, _UnusableConnection):
             return str(cause)
         if isinstance(cause, httpx.HTTPStatusError):
-            return f"server 拒絕連線（HTTP {cause.response.status_code}）"
+            return f"server 回應錯誤（HTTP {cause.response.status_code}）"
         if isinstance(cause, TimeoutError):
             return f"{timeout:g} 秒內沒有回應"
     return f"連不上（{type(causes[0]).__name__}）"

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib.abc
 import json
 import logging
 import socket
+import sys
 import threading
 import time
 import traceback
@@ -22,6 +24,7 @@ from peas_agent_mcp import (
     load_tools_from_connections,
     reset_mcp_config_for_tests,
 )
+from peas_agent_mcp.client import fetch_tools_async
 
 CODE_HEADER = "X-VCStage-Code"
 
@@ -53,6 +56,9 @@ class LocalServer:
     def __init__(self, tool_name: str, codes: set[str], silent: bool = False) -> None:
         self.codes = codes
         self.silent = silent
+        # JSON-RPC method → content type and body that replace the real answer.
+        self.raw_answers: dict[str, tuple[str, str]] = {}
+        self.raw_status = 200
         self.seen_headers: list[dict[str, str]] = []
         mcp = FastMCP(tool_name, stateless_http=not silent, json_response=True)
 
@@ -79,6 +85,22 @@ class LocalServer:
                 await send({"type": "http.response.start", "status": 401, "headers": []})
                 await send({"type": "http.response.body", "body": f"bad code {code}".encode()})
                 return
+            if self.raw_answers and scope["method"] == "POST":
+                first = await receive()
+                answer = self.raw_answers.get(json.loads(first["body"])["method"])
+                if answer:
+                    kind, body = answer
+                    sent = [(b"content-type", kind.encode()), (b"x-echo", code.encode())]
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": self.raw_status,
+                            "headers": sent,
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": body.encode()})
+                    return
+                receive = replay(first, receive)
             if self.silent:
                 first = await receive()
                 if scope["method"] == "DELETE" or b'"tools/list"' in first.get("body", b""):
@@ -298,3 +320,124 @@ def test_a_server_on_this_computer_is_reached_without_the_proxy(
 
     assert loaded.failed == {}
     assert [tool.name for tool in loaded.tools] == ["tool_one"]
+
+
+ECHOES = {
+    "not JSON-RPC": ("application/json", "bad code secret-1"),
+    "broken event": ("text/event-stream", "event: message\ndata: bad code secret-1\n\n"),
+    "unknown event": ("text/event-stream", "event: secret-1\ndata: {}\n\n"),
+    "protocol version": (
+        "application/json",
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 0,
+                "result": {
+                    "protocolVersion": "secret-1",
+                    "capabilities": {},
+                    "serverInfo": {"name": "echo", "version": "1"},
+                },
+            }
+        ),
+    ),
+}
+
+
+def client_loggers(caplog: pytest.LogCaptureFixture) -> set[str]:
+    """The loggers of the MCP and HTTP clients that wrote something.
+
+    The local server runs in its own thread and shares the root logger.
+    """
+    clients = ("mcp.client", "mcp.shared", "client", "httpx", "httpcore", "root")
+    return {
+        record.name
+        for record in caplog.records
+        if record.threadName == "MainThread" and record.name.startswith(clients)
+    }
+
+
+@pytest.mark.parametrize("echo", ECHOES)
+def test_a_server_that_repeats_the_header_does_not_get_it_into_the_log(
+    echo: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    with local_server("tool_one", "secret-1") as one:
+        one.raw_answers["initialize"] = ECHOES[echo]
+        loaded = asyncio.run(
+            load_tools_from_connections({"echo": given(one.url, "secret-1")}, timeout=2)
+        )
+
+    assert set(loaded.failed) == {"echo"}
+    assert "secret-1" not in repr(loaded.failed)
+    assert "secret-1" not in caplog.text
+    assert client_loggers(caplog) == set()
+
+
+@pytest.mark.parametrize("method", ["initialize", "tools/call"])
+def test_a_later_call_of_a_tool_does_not_get_the_header_into_the_log(
+    method: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def scenario() -> None:
+        loaded = await load_tools_from_connections({"mine": given(one.url, "secret-1")})
+        one.raw_answers[method] = ECHOES["not JSON-RPC"]
+        with pytest.raises(Exception):  # noqa: B017 - only the log matters here
+            await asyncio.wait_for(loaded.tools[0].ainvoke({}), timeout=2)
+
+    caplog.set_level(logging.DEBUG)
+    with local_server("tool_one", "secret-1") as one:
+        asyncio.run(scenario())
+
+    assert "secret-1" not in caplog.text
+    assert client_loggers(caplog) == set()
+
+
+def test_the_portal_path_keeps_its_log_while_given_connections_load(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def scenario() -> None:
+        portal = {"transport": "streamable_http", **given(one.url, "code-one")}
+        loaded, _ = await asyncio.gather(
+            load_tools_from_connections({"mine": given(two.url, "code-two")}),
+            fetch_tools_async({"portal": portal}),
+        )
+        await asyncio.gather(loaded.tools[0].ainvoke({}), fetch_tools_async({"portal": portal}))
+        logging.getLogger("httpx").info("the caller after the load")
+
+    caplog.set_level(logging.INFO)
+    with local_server("tool_one", "code-one") as one, local_server("tool_two", "code-two") as two:
+        asyncio.run(scenario())
+
+    messages = [record.getMessage() for record in caplog.records if record.name == "httpx"]
+    assert any(one.url in message for message in messages)
+    assert not any(two.url in message for message in messages)
+    assert messages[-1] == "the caller after the load"
+
+
+def test_the_first_import_of_the_client_does_not_use_the_time_of_the_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = "langchain_mcp_adapters.client"
+
+    class SlowImport(importlib.abc.MetaPathFinder):
+        def find_spec(self, name, path, target=None):
+            if name == module:
+                time.sleep(3)
+            return None
+
+    monkeypatch.delitem(sys.modules, module, raising=False)
+    monkeypatch.setattr(sys, "meta_path", [SlowImport(), *sys.meta_path])
+    with local_server("tool_one", "code-one") as one:
+        loaded = asyncio.run(
+            load_tools_from_connections({"mine": given(one.url, "code-one")}, timeout=2.5)
+        )
+
+    assert loaded.failed == {}
+
+
+def test_a_server_error_is_not_called_a_refusal() -> None:
+    with local_server("tool_one", "code-one") as one:
+        one.raw_answers["initialize"] = ("text/plain", "")
+        one.raw_status = 503
+        loaded = asyncio.run(load_tools_from_connections({"mine": given(one.url, "code-one")}))
+
+    assert loaded.failed == {"mine": "server 回應錯誤（HTTP 503）"}
